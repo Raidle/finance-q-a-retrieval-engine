@@ -161,7 +161,7 @@ This grid-searches k1 ∈ {0.3, 0.6, 0.9, 1.2, 1.5, 1.8, 2.1} × b ∈ {0.3, 0.4
 
 It needs `evaluate_run(run, qrels)` from `src/evaluate.py`, which returns a dict like `{"map": ..., "ndcg@10": ...}` averaged over queries.
 
-**Preliminary results** (from a temporary stand-in for the metric code; rerun once `src/evaluate.py` exists):
+**Results** (dev, with `src/evaluate.py`):
 - Best by nDCG@10: **k1=0.6, b=0.45 → 0.241**, compared with 0.232 for the defaults (k1=1.2, b=0.75).
 - The top settings form a flat plateau (k1 0.6–0.9, b 0.3–0.6, all within 0.001), so the exact choice barely matters.
 - FiQA prefers a lower k1 (repeated terms count for less) and a lower b (less penalty for long answers) than the textbook defaults.
@@ -185,6 +185,30 @@ python -m scripts.run_eval --split dev --runs runs/a.txt runs/b.txt   # or any r
 ```
 
 It prints one row per run file and one column per metric. Missing run files are skipped with a message. Use `--split test` only for the final numbers, after tuning on dev.
+
+## final results
+
+Each method uses its best settings from tuning on dev. Test was run once, after tuning.
+
+| method | settings | test MAP | test nDCG@10 | dev MAP | dev nDCG@10 |
+|---|---|---|---|---|---|
+| **BM25** | k1=0.6, b=0.45 | **0.1933** | **0.2378** | 0.2004 | 0.2412 |
+| QL-Dirichlet | mu=250 | 0.1856 | 0.2294 | 0.1978 | 0.2383 |
+| BM25 + RM3 | fb_docs=10, fb_terms=20, orig_weight=0.7, BM25 k1=0.6, b=0.45 | 0.1772 | 0.2272 | 0.1973 | 0.2356 |
+
+Test has 648 queries and dev has 500. MAP is over the top 100 results per query.
+
+- BM25 is best on both splits, and the order (BM25 > QL > RM3) is the same on dev and test.
+- Tuned BM25 slightly beats the published BEIR BM25 baseline for FiQA (test nDCG@10 0.236). With the default settings (k1=1.2, b=0.75) it scored 0.229.
+- RM3 doesn't help here. FiQA answers are short and opinion-heavy, so the top feedback docs add noisy terms. The best RM3 setting also kept the most weight on the original query (0.7).
+
+To reproduce:
+```
+python -m scripts.run_bm25 --split test --k1 0.6 --b 0.45
+python -m scripts.run_ql   --split test --mu 250
+python -m scripts.run_rm3  --split test --fb-docs 10 --fb-terms 20 --orig-weight 0.7 --k1 0.6 --b 0.45
+python -m scripts.run_eval --split test
+```
 
 ## search UI (`app.py`)
 
